@@ -308,7 +308,7 @@ impl App {
         }
 
         let mut controls = Vec::new();
-        if info.has_stem_controls {
+        if info.has_stem_controls && s.product_id != crate::devices::apple_models::AIRPODS_5 {
             controls.push(SettingsItem::Toggle {
                 label: "Volume Swipe",
                 value: s.volume_swipe,
@@ -320,6 +320,8 @@ impl App {
                 options: &["Default", "Longer", "Longest"],
                 cmd: ControlCommandIdentifiers::VolumeSwipeInterval,
             });
+        }
+        if info.has_stem_controls {
             controls.push(SettingsItem::Enum {
                 label: "Press Speed",
                 value: s.press_speed.unwrap_or(0),
@@ -1111,6 +1113,21 @@ mod tests {
         assert!(labels.contains(&"Audio & Routing"));
         assert!(labels.contains(&"Controls & Gestures"));
         assert!(labels.contains(&"Accessibility"));
+    }
+
+    #[test]
+    fn airpods_5_has_adaptive_and_stem_presses_without_volume_swipe() {
+        let (mut app, _) = mk_app();
+        app.handle_event(connected(MAC, "Pods", 0x2036));
+        let state = airpods(&app, MAC);
+        assert_eq!(state.model.as_deref(), Some("AirPods 5"));
+        assert!(state.has_anc && state.has_adaptive);
+        let labels: Vec<&str> = app.settings_items().iter().map(item_label).collect();
+        assert!(labels.contains(&"Conversation Awareness"));
+        assert!(labels.contains(&"Press Speed"));
+        assert!(labels.contains(&"Press & Hold"));
+        assert!(!labels.contains(&"Volume Swipe"));
+        assert!(!labels.contains(&"Volume Swipe Length"));
     }
 
     /// A heading with nothing under it would be a dead row.

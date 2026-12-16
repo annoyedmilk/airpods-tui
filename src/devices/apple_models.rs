@@ -8,6 +8,9 @@ pub struct AppleModelInfo {
 
 pub const APPLE_VENDOR_ID: u16 = 0x004c;
 
+// AirPods 5 with the standard charging case.
+pub const AIRPODS_5: u16 = 0x2036;
+
 pub fn model_info(product_id: u16) -> AppleModelInfo {
     match product_id {
         //                                                               ANC    Adaptive Stem   CA
@@ -41,6 +44,13 @@ pub fn model_info(product_id: u16) -> AppleModelInfo {
         },
         0x201b => AppleModelInfo {
             name: "AirPods 4 ANC",
+            has_anc: true,
+            has_adaptive: true,
+            has_stem_controls: true,
+            has_conversation_awareness: true,
+        },
+        AIRPODS_5 => AppleModelInfo {
+            name: "AirPods 5",
             has_anc: true,
             has_adaptive: true,
             has_stem_controls: true,
@@ -220,7 +230,10 @@ pub fn model_info(product_id: u16) -> AppleModelInfo {
 
 /// Returns true for models that require the AapInitExt packet to unlock Adaptive ANC.
 pub fn needs_init_ext(product_id: u16) -> bool {
-    matches!(product_id, 0x201b | 0x2014 | 0x2027 | 0x2024 | 0x202d)
+    matches!(
+        product_id,
+        0x201b | 0x2014 | 0x2027 | 0x2024 | 0x202d | AIRPODS_5
+    )
 }
 
 /// Parse a BlueZ Modalias string like "bluetooth:v004cp200edB087"
@@ -271,6 +284,7 @@ mod tests {
     #[test]
     fn needs_init_ext_known_models() {
         assert!(needs_init_ext(0x2014)); // AirPods Pro 2
+        assert!(needs_init_ext(0x2036)); // AirPods 5
         assert!(needs_init_ext(0x201b)); // AirPods 4 ANC
         assert!(needs_init_ext(0x2027)); // AirPods Pro 3
         assert!(needs_init_ext(0x2024)); // AirPods Pro USB-C
@@ -309,7 +323,7 @@ mod tests {
     fn needs_init_ext_implies_has_adaptive() {
         // Every model that requires init_ext also advertises has_adaptive.
         // If this ever drifts, the device is left without Adaptive Noise unlocked.
-        for pid in [0x201b, 0x2014, 0x2027, 0x2024, 0x202d] {
+        for pid in [0x201b, 0x2014, 0x2027, 0x2024, 0x202d, AIRPODS_5] {
             let info = model_info(pid);
             assert!(
                 info.has_adaptive,
