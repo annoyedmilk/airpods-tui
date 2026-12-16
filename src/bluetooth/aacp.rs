@@ -297,6 +297,21 @@ pub struct AACPManagerState {
 }
 
 impl AACPManagerState {
+    /// Subscribers such as OwnsConnection hold a clone of the manager and
+    /// the media controller while waiting for the next command. Close their
+    /// channels here so those tasks can exit and release the audio worker.
+    fn close_session(&mut self) -> Option<mpsc::UnboundedSender<AACPEvent>> {
+        self.sender = None;
+        self.control_command_subscribers.clear();
+        self.event_tx.take()
+    }
+
+    fn connection_lost(&mut self) {
+        if let Some(tx) = self.close_session() {
+            let _ = tx.send(AACPEvent::ConnectionLost);
+        }
+    }
+
     /// This session's entry in the device store, created on first use: a
     /// pair connecting for the first time has none yet.
     fn device_entry(&mut self) -> Option<&mut DeviceData> {
@@ -432,7 +447,7 @@ impl AACPManager {
     /// init drive their own retry.
     pub async fn disconnect(&self) {
         self.tasks.lock().await.abort_all();
-        self.state.lock().await.sender = None;
+        self.state.lock().await.close_session();
     }
 
     async fn send_packet(&self, data: &[u8]) -> Result<()> {
@@ -1280,12 +1295,7 @@ async fn recv_thread(manager: AACPManager, sp: Arc<SeqPacket>) {
             }
         }
     }
-    let mut state = manager.state.lock().await;
-    state.sender = None;
-    // Notify listeners that the L2CAP connection is gone so they can trigger reconnect
-    if let Some(tx) = &state.event_tx {
-        let _ = tx.send(AACPEvent::ConnectionLost);
-    }
+    manager.state.lock().await.connection_lost();
 }
 
 async fn send_thread(mut rx: mpsc::Receiver<Vec<u8>>, sp: Arc<SeqPacket>) {
@@ -1311,6 +1321,49 @@ mod tests {
         let (tx, rx) = mpsc::unbounded_channel();
         m.set_event_channel(tx).await;
         (m, rx)
+    }
+
+    #[tokio::test]
+    async fn link_loss_releases_ownership_listener_and_notifies_once() {
+        let (m, mut events) = manager_with_events().await;
+        let (sender, packets) = mpsc::channel(1);
+        m.state.lock().await.sender = Some(sender);
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        m.subscribe_to_control_command(ControlCommandIdentifiers::OwnsConnection, tx)
+            .await;
+
+        // The real ownership listener keeps the manager alive while waiting.
+        let state = Arc::downgrade(&m.state);
+        let listener_manager = m.clone();
+        let listener = tokio::spawn(async move {
+            assert!(rx.recv().await.is_none());
+            drop(listener_manager);
+        });
+        m.state.lock().await.connection_lost();
+        m.state.lock().await.connection_lost();
+        assert!(packets.is_closed());
+        assert!(matches!(events.try_recv(), Ok(AACPEvent::ConnectionLost)));
+        assert!(events.is_closed() && events.is_empty());
+        drop(m);
+        timeout(Duration::from_secs(1), listener)
+            .await
+            .expect("ownership task still waiting after link loss")
+            .unwrap();
+        assert!(state.upgrade().is_none());
+    }
+
+    #[tokio::test]
+    async fn deliberate_disconnect_closes_all_subscriptions_without_retry() {
+        let (m, events) = manager_with_events().await;
+        let (tx, first) = mpsc::unbounded_channel();
+        let (other_tx, second) = mpsc::unbounded_channel();
+        m.subscribe_to_control_command(ControlCommandIdentifiers::VolumeSwipeMode, tx)
+            .await;
+        m.subscribe_to_control_command(ControlCommandIdentifiers::VolumeSwipeMode, other_tx)
+            .await;
+        m.disconnect().await;
+        assert!(first.is_closed() && second.is_closed());
+        assert!(events.is_closed() && events.is_empty());
     }
 
     /// Helper: prepend the standard 4-byte AACP header to a payload.
