@@ -960,7 +960,7 @@ impl AACPManager {
         self.send_data_packet(&packet).await
     }
 
-    /// AapInitExt - sent to AirPods Pro 2/3/USB-C and AirPods 4 ANC to unlock Adaptive mode.
+    /// AapInitExt - unlocks Adaptive mode on supported models.
     /// Wire packet: 04 00 04 00 4d 00 0e 00 00 00 00 00 00 00
     pub async fn send_init_ext(&self) -> Result<()> {
         let data = [0x4d, 0x00, 0x0e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];

@@ -13,7 +13,7 @@ A terminal UI for managing AirPods on Linux, built for [Omarchy](https://omarchy
   by its row, so the digits always match what is drawn
 - **Settings panel**, dynamically built per model and grouped the way Apple's own
   AirPods settings are, so a row is findable by whatever it is called on the phone:
-  - *Audio & Routing*: Conversation Awareness (Pro 2, Pro 3, Pro USB-C, 4 ANC, Max 2),
+  - *Audio & Routing*: Conversation Awareness (Pro 2, Pro 3, Pro USB-C, 4 ANC, 5, Max 2),
     Adaptive Noise Level slider (adaptive-capable models), Off Listening Mode,
     Personalized Volume, Microphone (Automatic / Always Right / Always Left AirPod),
     Automatic Ear Detection, Pause Media When Falling Asleep, Connect to This Computer,
